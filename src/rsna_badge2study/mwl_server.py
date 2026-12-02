@@ -18,7 +18,7 @@ from pynetdicom.sop_class import ModalityWorklistInformationFind
 from rsna_badge2study.config import settings
 
 LOGGER = logging.getLogger(__name__)
-_ACCESSION_PATTERN = re.compile(r"[A-Za-z0-9_.-]{1,16}\Z")
+_ACCESSION_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,15}\Z")
 
 
 def _matches(value: str | None, query: Any) -> bool:
