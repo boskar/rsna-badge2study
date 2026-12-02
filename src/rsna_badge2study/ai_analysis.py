@@ -183,3 +183,23 @@ def get_study_analysis(accession: str) -> dict:
                FROM study_analysis WHERE accession_number=?""", (accession,)
         ).fetchone()
     return dict(row) if row else {"status": "not_analyzed", "report": None, "error_message": None}
+
+
+def resume_pending_studies() -> None:
+    """Recover studies interrupted by an application restart."""
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT accession_number, status FROM study_analysis WHERE status IN ('receiving', 'pending_analysis', 'processing')"
+        ).fetchall()
+    for row in rows:
+        accession = row["accession_number"]
+        if row["status"] == "receiving":
+            note_received_instance(accession)
+        elif settings.ai_enabled:
+            threading.Thread(target=analyze_study, args=(accession,), daemon=True).start()
+        else:
+            with _connect() as connection:
+                connection.execute(
+                    "UPDATE study_analysis SET status='stable', updated_at=CURRENT_TIMESTAMP WHERE accession_number=?",
+                    (accession,)
+                )
