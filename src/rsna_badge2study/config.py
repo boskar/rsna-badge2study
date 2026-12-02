@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     mwl_port: int = 11112
     mwl_ae_title: str = "BADGE2STUDY"
     scheduled_station_ae_title: str = "AE_Vscan_Air"
+    study_stable_seconds: int = 30
+    ai_enabled: bool = False
+    ai_provider: str = "openai"
+    ai_model: str = "gpt-5.6-sol"
+    ai_api_key_file: Path = Path("/etc/rsna-badge2study/openai_api_key")
+    ai_max_images: int = 100
+    ai_max_image_dimension: int = 1600
+    ai_request_timeout_seconds: int = 300
 
     @field_validator("app_base_path")
     @classmethod
