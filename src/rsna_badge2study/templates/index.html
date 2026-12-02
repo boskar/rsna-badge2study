@@ -154,7 +154,19 @@
                 if (codes.length > 0) {
                     const value = codes[0].rawValue;
                     stopScanner();
-                    showResult("Zeskanowano kod QR:\n" + value, "success");
+                    showResult("Odczytano kod QR. Przetwarzanie danych pacjenta...");
+                    try {
+                        const response = await fetch("./api/scan", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ payload: value })
+                        });
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || "Nie udało się przetworzyć kodu QR.");
+                        showResult("Zapisano pacjenta\\nPatientID: " + data.patient_id + "\\nPatientName (DICOM): " + data.patient_name, "success");
+                    } catch (error) {
+                        showResult("Błąd przetwarzania kodu QR: " + error.message, "error");
+                    }
                     return;
                 }
             }
