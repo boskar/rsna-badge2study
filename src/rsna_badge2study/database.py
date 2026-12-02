@@ -1,4 +1,5 @@
 """SQLite database setup and worklist persistence."""
+import hashlib
 import secrets
 import sqlite3
 from datetime import date, timedelta
@@ -10,13 +11,15 @@ from rsna_badge2study.config import settings
 
 
 BIRTH_DATE_START = date(1950, 1, 1)
-BIRTH_DATE_END = date(2010, 12, 31)
+BIRTH_DATE_END = date(2025, 12, 31)
 
 
-def _random_birth_date() -> str:
-    """Return a stable, randomly generated proof-of-concept DICOM DA date."""
-    days = (BIRTH_DATE_END - BIRTH_DATE_START).days
-    return (BIRTH_DATE_START + timedelta(days=secrets.randbelow(days + 1))).strftime("%Y%m%d")
+def _birth_date_for_patient(patient_id: str) -> str:
+    """Derive a deterministic, valid proof-of-concept birth date from PatientID."""
+    digest = hashlib.sha256(patient_id.encode("utf-8")).digest()
+    days_in_range = (BIRTH_DATE_END - BIRTH_DATE_START).days + 1
+    day_offset = int.from_bytes(digest, byteorder="big") % days_in_range
+    return (BIRTH_DATE_START + timedelta(days=day_offset)).strftime("%Y%m%d")
 
 
 def initialize_database(database_path: Path | None = None) -> None:
@@ -64,16 +67,14 @@ def initialize_database(database_path: Path | None = None) -> None:
 
         # Backfill older proof-of-concept rows so MWL can return stable identifiers and demographics.
         rows = connection.execute(
-            """SELECT id, accession_number, patient_birth_date, patient_sex,
-                      study_instance_uid, requested_procedure_id,
-                      scheduled_procedure_step_id, scheduled_station_ae_title
+            """SELECT id, patient_id, accession_number
                FROM worklist_items"""
         ).fetchall()
         for row in rows:
-            accession = row[1] or ""
+            accession = row[2] or ""
             connection.execute(
                 """UPDATE worklist_items SET
-                    patient_birth_date = COALESCE(NULLIF(patient_birth_date, ''), ?),
+                    patient_birth_date = ?,
                     patient_sex = COALESCE(NULLIF(patient_sex, ''), ?),
                     study_instance_uid = COALESCE(NULLIF(study_instance_uid, ''), ?),
                     requested_procedure_id = COALESCE(NULLIF(requested_procedure_id, ''), ?),
@@ -81,7 +82,7 @@ def initialize_database(database_path: Path | None = None) -> None:
                     scheduled_station_ae_title = COALESCE(NULLIF(scheduled_station_ae_title, ''), ?)
                    WHERE id = ?""",
                 (
-                    _random_birth_date(), settings.patient_sex, generate_uid(),
+                    _birth_date_for_patient(row[1]), settings.patient_sex, generate_uid(),
                     accession, accession, settings.scheduled_station_ae_title,
                     row[0],
                 ),
@@ -109,7 +110,7 @@ def save_scanned_patient(
     path.parent.mkdir(parents=True, exist_ok=True)
     study_date = date.today().strftime("%Y%m%d")
     study_time = "090000"
-    birth_date = _random_birth_date()
+    birth_date = _birth_date_for_patient(patient_id)
     study_instance_uid = generate_uid()
 
     with sqlite3.connect(path) as connection:
