@@ -2,7 +2,7 @@
 
 Python application for collecting study information from QR codes, exposing a DICOM Modality Worklist (MWL), and receiving DICOM images.
 
-The current stage provides a FastAPI web UI with a browser-based QR scanner, QR payload parsing, and SQLite persistence of initial DICOM worklist attributes.
+The current stage provides a FastAPI web UI with a browser-based QR scanner, QR payload parsing, SQLite persistence of initial DICOM worklist attributes, and a DICOM MWL SCP supporting C-FIND.
 
 ## Requirements
 
@@ -35,7 +35,7 @@ Copy-Item .env.example .env
 
 ## URL configuration and reverse proxy
 
-The application registers its routes under a configurable path prefix. The default is `/badge2study`, so it serves:
+The application registers its HTTP routes under a configurable path prefix. The default is `/badge2study`:
 
 - UI: `http://127.0.0.1:8000/badge2study/`
 - Health: `http://127.0.0.1:8000/badge2study/health`
@@ -57,13 +57,21 @@ location /badge2study/ {
 
 Notice that `proxy_pass` has no trailing slash or URI component. Nginx therefore forwards `/badge2study/...` unchanged to FastAPI. Do not use `rewrite` or a `proxy_pass` target ending in `/` for this location.
 
-## Run the web application
+## DICOM Modality Worklist SCP
 
-```bash
-uvicorn rsna_badge2study.main:app --host 127.0.0.1 --port 8000
+The application starts a DICOM MWL SCP alongside FastAPI. It accepts the Modality Worklist Information Model - FIND SOP Class and responds to C-FIND requests using rows stored in SQLite.
+
+Default listener configuration in `.env`:
+
+```dotenv
+RSNA_BADGE2STUDY_MWL_HOST=0.0.0.0
+RSNA_BADGE2STUDY_MWL_PORT=11112
+RSNA_BADGE2STUDY_MWL_AE_TITLE=BADGE2STUDY
 ```
 
-The browser camera API requires a secure context (HTTPS or localhost) and user permission. QR detection currently uses the browser BarcodeDetector API, which is not available in every browser.
+Configure the modality workstation with the server IP, TCP port `11112`, and Called AE Title `BADGE2STUDY`. The listener binds to all network interfaces by default. Allow inbound TCP/11112 in the host firewall only from trusted modality devices or network segments; do not expose DICOM directly to the public internet.
+
+The initial C-FIND implementation supports matching on Patient ID, Accession Number, Modality, and Scheduled Procedure Step Start Date (including date ranges). Responses include Patient ID/Name, Accession Number, Study ID, Requested Procedure Description, and Scheduled Procedure Step details. The scheduled station AE title is currently empty because destination station configuration has not yet been modelled.
 
 ## DICOM worklist fields
 
@@ -77,14 +85,22 @@ Each accepted badge scan creates an initial worklist row with:
 - Scheduled Procedure Step Start Time: `09:00:00` (DICOM TM, `HHMMSS`)
 - Modality: configured by `RSNA_BADGE2STUDY_MODALITY`, default `US`
 
-Example configuration in `.env`:
+Example configuration:
 
 ```dotenv
 RSNA_BADGE2STUDY_MODALITY=US
 RSNA_BADGE2STUDY_STUDY_DESCRIPTION=Ultrasound
 ```
 
-Existing SQLite databases are migrated automatically when the application starts. The description is stored in the existing `requested_procedure_description` column so it can be returned using the standard MWL Requested Procedure module attribute; no private DICOM attribute is introduced.
+Existing SQLite databases are migrated automatically when the application starts.
+
+## Run the web application
+
+```bash
+uvicorn rsna_badge2study.main:app --host 127.0.0.1 --port 8000
+```
+
+The browser camera API requires a secure context (HTTPS or localhost) and user permission. QR detection currently uses the browser BarcodeDetector API, which is not available in every browser.
 
 ## Database
 
@@ -101,8 +117,9 @@ pytest
 ```text
 src/rsna_badge2study/
     config.py           Runtime configuration (.env)
-    main.py             FastAPI application and URL-prefixed routes
+    main.py             FastAPI application and lifecycle
     database.py         SQLite initialization, migrations and worklist persistence
+    mwl_server.py       DICOM MWL C-FIND SCP
     qr_parser.py        Badge QR payload parser
 tests/
 pyproject.toml
@@ -110,6 +127,6 @@ pyproject.toml
 
 ## Planned components
 
-- DICOM Modality Worklist SCP (C-FIND)
 - DICOM Storage SCP (C-STORE)
+- Complete MWL matching-key and return-key conformance review
 - Configuration, logging, and deployment hardening
