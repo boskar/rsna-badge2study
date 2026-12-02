@@ -16,7 +16,7 @@ import pydicom
 import uvicorn
 
 from rsna_badge2study.config import settings
-from rsna_badge2study.ai_analysis import analyze_study, get_study_analysis
+from rsna_badge2study.ai_analysis import analyze_study, get_study_analysis, resume_pending_studies
 from rsna_badge2study.database import initialize_database, save_scanned_patient
 from rsna_badge2study.mwl_server import start_dicom_server
 from rsna_badge2study.qr_parser import parse_badge_qr
@@ -39,6 +39,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     initialize_database()
     settings.dicom_storage_directory.mkdir(parents=True, exist_ok=True)
     dicom_server = start_dicom_server()
+    resume_pending_studies()
     try:
         yield
     finally:
