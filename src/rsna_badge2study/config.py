@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     app_base_path: str = "/badge2study"
     database: Path = Path("data/rsna_badge2study.sqlite3")
     modality: str = "US"
+    study_description: str = "Ultrasound"
 
     @field_validator("app_base_path")
     @classmethod
@@ -33,6 +34,17 @@ class Settings(BaseSettings):
         normalized = value.strip().upper()
         if not normalized or len(normalized) > 16 or not re.fullmatch(r"[A-Z0-9 _]+", normalized):
             raise ValueError("MODALITY must be a valid DICOM CS value of 1-16 characters")
+        return normalized
+
+    @field_validator("study_description")
+    @classmethod
+    def validate_study_description(cls, value: str) -> str:
+        """Validate a DICOM LO description (maximum 64 characters)."""
+        normalized = value.strip()
+        if not normalized or len(normalized) > 64:
+            raise ValueError("STUDY_DESCRIPTION must contain 1-64 characters (DICOM LO)")
+        if any(ord(char) < 32 for char in normalized):
+            raise ValueError("STUDY_DESCRIPTION must not contain control characters")
         return normalized
 
 settings = Settings()
