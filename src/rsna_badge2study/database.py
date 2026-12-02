@@ -51,7 +51,7 @@ def _new_accession_number() -> str:
 def save_scanned_patient(
     patient_id: str, patient_name: str, database_path: Path | None = None
 ) -> dict[str, str | int]:
-    """Persist a scanned patient and its initial DICOM worklist study fields."""
+    """Persist a scanned patient and its initial DICOM worklist attributes."""
     path = database_path or settings.database
     path.parent.mkdir(parents=True, exist_ok=True)
     study_date = date.today().strftime("%Y%m%d")
@@ -64,13 +64,15 @@ def save_scanned_patient(
                 cursor = connection.execute(
                     """
                     INSERT INTO worklist_items (
-                        patient_id, patient_name, accession_number, study_id, modality,
+                        patient_id, patient_name, accession_number, study_id,
+                        requested_procedure_description, modality,
                         scheduled_start_datetime, scheduled_start_date, scheduled_start_time
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         patient_id, patient_name, accession_number, accession_number,
-                        settings.modality, f"{study_date}T{study_time}", study_date, study_time,
+                        settings.study_description, settings.modality,
+                        f"{study_date}T{study_time}", study_date, study_time,
                     ),
                 )
                 return {
@@ -79,6 +81,7 @@ def save_scanned_patient(
                     "patient_name": patient_name,
                     "accession_number": accession_number,
                     "study_id": accession_number,
+                    "requested_procedure_description": settings.study_description,
                     "modality": settings.modality,
                     "scheduled_start_date": study_date,
                     "scheduled_start_time": study_time,
