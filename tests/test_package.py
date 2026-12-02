@@ -18,6 +18,7 @@ def test_mwl_listener_defaults() -> None:
     assert config.mwl_host == "0.0.0.0"
     assert config.mwl_ae_title == "BADGE2STUDY"
     assert config.patient_sex == "O"
+    assert config.scheduled_station_ae_title == "AE_Vscan_Air"
 
 
 def test_patient_sex_validation() -> None:
@@ -73,6 +74,7 @@ def test_worklist_response_includes_vscan_patient_and_request_fields(tmp_path) -
     assert response.RequestedProcedureDescription == "Ultrasound"
     step = response.ScheduledProcedureStepSequence[0]
     assert step.Modality == "US"
+    assert step.ScheduledStationAETitle == "AE_Vscan_Air"
     assert step.ScheduledProcedureStepStartDate == date.today().strftime("%Y%m%d")
     assert step.ScheduledProcedureStepStartTime == "090000"
     assert step.ScheduledProcedureStepID == saved["scheduled_procedure_step_id"]
