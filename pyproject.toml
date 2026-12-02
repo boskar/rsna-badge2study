@@ -5,15 +5,18 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "rsna-badge2study"
 version = "0.1.0"
-description = "DICOM Modality Worklist and image receiver based on pynetdicom"
+description = "QR intake, DICOM Modality Worklist and image receiver based on FastAPI and pynetdicom"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.30,<1",
     "pynetdicom>=2.1,<4",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "httpx>=0.27",
     "pytest>=8.0",
     "ruff>=0.6",
 ]
@@ -23,6 +26,9 @@ rsna-badge2study = "rsna_badge2study.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+rsna_badge2study = ["templates/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
