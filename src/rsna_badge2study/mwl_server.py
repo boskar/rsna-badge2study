@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from pydicom.dataset import Dataset
-from pynetdicom import AE, evt, events
+from pynetdicom import AE, evt
 from pynetdicom.sop_class import ModalityWorklistInformationFind
 
 from rsna_badge2study.config import settings
@@ -55,8 +55,6 @@ def _query_values(identifier: Dataset) -> tuple[str, str, str, str]:
 def _row_matches(row: sqlite3.Row, identifier: Dataset) -> bool:
     """Check supported MWL matching keys against one worklist row."""
     patient_id, accession, modality, scheduled_date = _query_values(identifier)
-    steps = getattr(identifier, "ScheduledProcedureStepSequence", None)
-    step = steps[0] if steps else Dataset()
     return (
         _matches(row["patient_id"], patient_id)
         and _matches(row["accession_number"], accession)
@@ -89,7 +87,7 @@ def build_worklist_response(row: sqlite3.Row) -> Dataset:
     return response
 
 
-def handle_worklist_find(event: events.Event) -> Iterator[tuple[int, Dataset | None]]:
+def handle_worklist_find(event: Any) -> Iterator[tuple[int, Dataset | None]]:
     """Handle a C-FIND request against the SQLite worklist."""
     identifier = event.identifier
     if identifier is None:
