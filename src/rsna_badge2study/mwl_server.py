@@ -1,20 +1,24 @@
-"""DICOM Modality Worklist SCP using the pynetdicom C-FIND service."""
+"""Combined DICOM Modality Worklist and Storage SCP."""
 from __future__ import annotations
 
 import fnmatch
 import logging
+import re
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from pydicom.dataset import Dataset
+from pydicom.uid import UID
 from pynetdicom import AE, evt
+from pynetdicom.presentation import StoragePresentationContexts
 from pynetdicom.sop_class import ModalityWorklistInformationFind
 
 from rsna_badge2study.config import settings
 
 LOGGER = logging.getLogger(__name__)
+_ACCESSION_PATTERN = re.compile(r"[A-Za-z0-9_.-]{1,16}\Z")
 
 
 def _matches(value: str | None, query: Any) -> bool:
@@ -85,9 +89,7 @@ def build_worklist_response(row: sqlite3.Row) -> Dataset:
     step.ScheduledProcedureStepStartDate = row["scheduled_start_date"] or ""
     step.ScheduledProcedureStepStartTime = row["scheduled_start_time"] or ""
     step.ScheduledProcedureStepID = row["scheduled_procedure_step_id"] or ""
-    step.ScheduledProcedureStepDescription = (
-        row["requested_procedure_description"] or ""
-    )
+    step.ScheduledProcedureStepDescription = row["requested_procedure_description"] or ""
     response.ScheduledProcedureStepSequence = [step]
     return response
 
@@ -116,13 +118,65 @@ def handle_worklist_find(event: Any) -> Iterator[tuple[int, Dataset | None]]:
         yield 0xC000, None
 
 
-def start_mwl_server():
-    """Start the non-blocking DICOM MWL SCP and return its server handle."""
+def store_dicom_instance(
+    dataset: Dataset,
+    file_meta: Dataset,
+    storage_directory: Path | None = None,
+) -> Path:
+    """Persist one received DICOM instance under its Accession Number directory."""
+    accession_number = str(getattr(dataset, "AccessionNumber", "") or "").strip()
+    instance_uid = str(getattr(dataset, "SOPInstanceUID", "") or "").strip()
+
+    # Restrict path components to a safe subset; never trust values from network datasets.
+    if not _ACCESSION_PATTERN.fullmatch(accession_number):
+        raise ValueError("Missing or unsafe DICOM Accession Number")
+    if not instance_uid or not UID(instance_uid).is_valid:
+        raise ValueError("Missing or invalid DICOM SOP Instance UID")
+
+    root = storage_directory or settings.dicom_storage_directory
+    destination_directory = root / accession_number
+    destination_directory.mkdir(parents=True, exist_ok=True)
+
+    dataset.file_meta = file_meta
+    destination = destination_directory / f"{instance_uid}.dcm"
+    dataset.save_as(destination, write_like_original=False)
+    return destination
+
+
+def handle_store(event: Any) -> int:
+    """Handle a C-STORE request and persist the received DICOM instance."""
+    try:
+        dataset = event.dataset
+        file_meta = event.file_meta
+        path = store_dicom_instance(dataset, file_meta)
+        LOGGER.info(
+            "Stored DICOM instance: accession=%s sop_instance_uid=%s path=%s",
+            dataset.AccessionNumber, dataset.SOPInstanceUID, path,
+        )
+        return 0x0000
+    except ValueError:
+        LOGGER.warning("Rejected C-STORE instance with missing/invalid identifiers", exc_info=True)
+        return 0xC000
+    except Exception:
+        LOGGER.exception("Could not persist DICOM C-STORE instance")
+        return 0xA700
+
+
+def start_dicom_server():
+    """Start one non-blocking DICOM SCP supporting MWL C-FIND and Storage C-STORE."""
     ae = AE(ae_title=settings.mwl_ae_title)
     ae.add_supported_context(ModalityWorklistInformationFind)
-    handlers = [(evt.EVT_C_FIND, handle_worklist_find)]
+
+    # Advertise the standard Storage SOP Classes supported by pynetdicom.
+    for context in StoragePresentationContexts:
+        ae.add_supported_context(context.abstract_syntax, context.transfer_syntax)
+
+    handlers = [
+        (evt.EVT_C_FIND, handle_worklist_find),
+        (evt.EVT_C_STORE, handle_store),
+    ]
     LOGGER.info(
-        "Starting DICOM MWL SCP on %s:%s (AE Title: %s)",
+        "Starting DICOM MWL/Storage SCP on %s:%s (AE Title: %s)",
         settings.mwl_host, settings.mwl_port, settings.mwl_ae_title,
     )
     return ae.start_server(
