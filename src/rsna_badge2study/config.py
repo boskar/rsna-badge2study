@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     mwl_host: str = "0.0.0.0"
     mwl_port: int = 11112
     mwl_ae_title: str = "BADGE2STUDY"
-    scheduled_station_ae_title: str = ""
+    scheduled_station_ae_title: str = "AE_Vscan_Air"
 
     @field_validator("app_base_path")
     @classmethod
@@ -78,10 +78,8 @@ class Settings(BaseSettings):
     @field_validator("mwl_ae_title", "scheduled_station_ae_title")
     @classmethod
     def validate_ae_titles(cls, value: str, info) -> str:
-        """Validate a DICOM AE title (1-16 characters); station title may be unset."""
+        """Validate a DICOM AE title (1-16 characters)."""
         normalized = value.strip()
-        if not normalized and info.field_name == "scheduled_station_ae_title":
-            return ""
         if not normalized or len(normalized) > 16 or any(ord(c) < 32 for c in normalized):
             raise ValueError(f"{info.field_name.upper()} must contain 1-16 printable characters")
         return normalized
