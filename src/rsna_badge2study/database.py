@@ -1,20 +1,14 @@
 """SQLite database setup and initial worklist schema."""
 
-import os
 import sqlite3
 from pathlib import Path
 
-DEFAULT_DATABASE_PATH = Path("data/rsna_badge2study.sqlite3")
-
-
-def get_database_path() -> Path:
-    """Return the configured SQLite path."""
-    return Path(os.getenv("RSNA_BADGE2STUDY_DATABASE", str(DEFAULT_DATABASE_PATH)))
+from rsna_badge2study.config import settings
 
 
 def initialize_database(database_path: Path | None = None) -> None:
     """Create the SQLite database and the initial worklist table."""
-    path = database_path or get_database_path()
+    path = database_path or settings.database
     path.parent.mkdir(parents=True, exist_ok=True)
 
     with sqlite3.connect(path) as connection:
