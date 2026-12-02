@@ -1,7 +1,7 @@
 """Application configuration loaded from environment variables and .env."""
 from pathlib import Path
 import re
-from pydantic import field_validator, model_validator
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
