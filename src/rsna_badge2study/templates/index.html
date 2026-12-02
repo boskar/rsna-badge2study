@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f8fa">
+    <title>RSNA Badge2Study</title>
+    <style>
+        :root {
+            color-scheme: light;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: #f7f8fa;
+            color: #172033;
+        }
+        * { box-sizing: border-box; }
+        body {
+            max-width: 560px;
+            min-height: 100vh;
+            margin: 0 auto;
+            padding: 32px 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        main {
+            padding: 28px;
+            background: #fff;
+            border: 1px solid #e5e8ef;
+            border-radius: 20px;
+            box-shadow: 0 12px 36px rgb(20 32 55 / 7%);
+        }
+        .eyebrow {
+            margin: 0 0 8px;
+            color: #52627a;
+            font-size: .75rem;
+            font-weight: 700;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+        }
+        h1 { margin: 0; font-size: 1.8rem; letter-spacing: -.04em; }
+        .intro { margin: 10px 0 24px; color: #647087; line-height: 1.5; }
+        video {
+            display: block;
+            width: 100%;
+            min-height: 220px;
+            max-height: 360px;
+            border-radius: 14px;
+            background: #151b27;
+            object-fit: cover;
+        }
+        .actions { display: flex; gap: 10px; margin-top: 16px; }
+        button {
+            flex: 1;
+            padding: 12px 16px;
+            border: 0;
+            border-radius: 10px;
+            font: inherit;
+            font-weight: 650;
+            cursor: pointer;
+        }
+        button:disabled { cursor: not-allowed; opacity: .45; }
+        .primary { background: #2457d6; color: white; }
+        .secondary { background: #edf0f5; color: #26334a; }
+        #result {
+            margin-top: 18px;
+            padding: 14px;
+            border: 1px solid #e6eaf0;
+            border-radius: 12px;
+            background: #f8f9fb;
+            color: #46536a;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+        }
+        #result[data-state="success"] { border-color: #a8d9bd; background: #f0faf4; color: #17633a; }
+        #result[data-state="error"] { border-color: #efc0c0; background: #fff5f5; color: #9c2929; }
+        .hint { margin: 16px 2px 0; color: #7a8496; font-size: .82rem; line-height: 1.5; }
+        @media (max-width: 420px) {
+            body { padding: 16px 12px; }
+            main { padding: 20px; }
+            .actions { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <p class="eyebrow">RSNA Badge2Study</p>
+    <h1>Skaner kodów QR</h1>
+    <p class="intro">Zeskanuj kod z identyfikatorem badania, aby przygotować dane do listy roboczej.</p>
+
+    <video id="video" autoplay playsinline muted></video>
+
+    <div class="actions">
+        <button class="primary" id="startButton" type="button">Uruchom skaner</button>
+        <button class="secondary" id="stopButton" type="button" disabled>Zatrzymaj</button>
+    </div>
+
+    <div id="result" role="status" aria-live="polite">Oczekiwanie na skanowanie...</div>
+    <p class="hint">Skanowanie wymaga zgody na użycie aparatu. W przeglądarce funkcja aparatu zwykle wymaga HTTPS lub adresu localhost.</p>
+</main>
+
+<script>
+    let stream = null;
+    let scanning = false;
+    let detector = null;
+    let scanInProgress = false;
+
+    const video = document.getElementById("video");
+    const result = document.getElementById("result");
+    const startButton = document.getElementById("startButton");
+    const stopButton = document.getElementById("stopButton");
+
+    function showResult(message, state = "info") {
+        result.textContent = message;
+        result.dataset.state = state;
+    }
+
+    async function startScanner() {
+        if (!("BarcodeDetector" in window)) {
+            showResult("Ta przeglądarka nie obsługuje BarcodeDetector. Spróbuj użyć aktualnego Chrome lub Edge.", "error");
+            return;
+        }
+        if (!navigator.mediaDevices?.getUserMedia) {
+            showResult("Brak dostępu do aparatu. Otwórz aplikację przez HTTPS lub localhost.", "error");
+            return;
+        }
+
+        try {
+            detector = new BarcodeDetector({ formats: ["qr_code"] });
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: { ideal: "environment" } },
+                audio: false
+            });
+            video.srcObject = stream;
+            await video.play();
+
+            scanning = true;
+            startButton.disabled = true;
+            stopButton.disabled = false;
+            showResult("Szukam kodu QR...");
+            requestAnimationFrame(scan);
+        } catch (error) {
+            stopScanner();
+            showResult("Nie udało się uruchomić aparatu: " + error.message, "error");
+        }
+    }
+
+    async function scan() {
+        if (!scanning || scanInProgress) return;
+        scanInProgress = true;
+
+        try {
+            if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+                const codes = await detector.detect(video);
+                if (codes.length > 0) {
+                    const value = codes[0].rawValue;
+                    stopScanner();
+                    showResult("Zeskanowano kod QR:\n" + value, "success");
+                    return;
+                }
+            }
+        } catch (error) {
+            console.error("QR detection error:", error);
+        } finally {
+            scanInProgress = false;
+        }
+
+        if (scanning) requestAnimationFrame(scan);
+    }
+
+    function stopScanner() {
+        scanning = false;
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            stream = null;
+        }
+        video.srcObject = null;
+        startButton.disabled = false;
+        stopButton.disabled = true;
+    }
+
+    startButton.addEventListener("click", startScanner);
+    stopButton.addEventListener("click", stopScanner);
+    window.addEventListener("pagehide", stopScanner);
+</script>
+</body>
+</html>
