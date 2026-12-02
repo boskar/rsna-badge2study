@@ -13,7 +13,9 @@ dependencies = [
     "uvicorn[standard]>=0.30,<1",
     "pynetdicom>=2.1,<4",
     "pydantic-settings>=2.4,<3",
-    "python-dotenv>=1.0,<2",\n    "numpy>=1.26,<3",\n    "Pillow>=10,<13",
+    "python-dotenv>=1.0,<2",
+    "numpy>=1.26,<3",
+    "Pillow>=10,<13",
 ]
 
 [project.optional-dependencies]
