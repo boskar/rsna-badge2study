@@ -2,7 +2,7 @@
 
 Python application for collecting study information from QR codes, exposing a DICOM Modality Worklist (MWL), and receiving DICOM images.
 
-The current stage provides an initial FastAPI web UI with a browser-based QR scanner and a starter SQLite schema. QR payload parsing and DICOM services are not implemented yet.
+The current stage provides a FastAPI web UI with a browser-based QR scanner, QR payload parsing, and SQLite persistence of initial DICOM worklist attributes.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ cp .env.example .env
 
 ```powershell
 py -m venv .venv
-.\.venv\Scripts\Activate.ps1
+.\\.venv\\Scripts\\Activate.ps1
 python -m pip install --upgrade pip
 pip install -e ".[dev]"
 Copy-Item .env.example .env
@@ -65,9 +65,28 @@ uvicorn rsna_badge2study.main:app --host 127.0.0.1 --port 8000
 
 The browser camera API requires a secure context (HTTPS or localhost) and user permission. QR detection currently uses the browser BarcodeDetector API, which is not available in every browser.
 
+## DICOM worklist fields
+
+Each accepted badge scan creates an initial worklist row with:
+
+- Patient ID and Patient Name parsed from the QR payload
+- Accession Number: random `RSNA` plus six digits (10 characters total), within DICOM VR SH length limits
+- Study ID: the same value as Accession Number
+- Scheduled Procedure Step Start Date: current server-local date (DICOM DA, `YYYYMMDD`)
+- Scheduled Procedure Step Start Time: `09:00:00` (DICOM TM, `HHMMSS`)
+- Modality: configured by `RSNA_BADGE2STUDY_MODALITY`, default `US`
+
+Example configuration in `.env`:
+
+```dotenv
+RSNA_BADGE2STUDY_MODALITY=US
+```
+
+Existing SQLite databases are migrated automatically when the application starts.
+
 ## Database
 
-SQLite is used for the initial local persistence layer. By default, the database will live at `data/rsna_badge2study.sqlite3`. Override it with `RSNA_BADGE2STUDY_DATABASE` in `.env`.
+SQLite is used for local persistence. By default, the database lives at `data/rsna_badge2study.sqlite3`. Override it with `RSNA_BADGE2STUDY_DATABASE` in `.env`.
 
 ## Run tests
 
@@ -81,16 +100,14 @@ pytest
 src/rsna_badge2study/
     config.py           Runtime configuration (.env)
     main.py             FastAPI application and URL-prefixed routes
-    database.py         SQLite initialization and initial schema
-    templates/index.html QR scanner UI
+    database.py         SQLite initialization, migrations and worklist persistence
+    qr_parser.py        Badge QR payload parser
 tests/
 pyproject.toml
 ```
 
 ## Planned components
 
-- Define and parse the QR payload format
-- Validate and persist parsed patient/study data
 - DICOM Modality Worklist SCP (C-FIND)
 - DICOM Storage SCP (C-STORE)
 - Configuration, logging, and deployment hardening
