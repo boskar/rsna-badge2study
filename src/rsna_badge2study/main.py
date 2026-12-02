@@ -5,6 +5,7 @@ from io import BytesIO
 import logging
 from pathlib import Path
 import re
+import sqlite3
 
 import numpy as np
 from fastapi import APIRouter, FastAPI, HTTPException
@@ -64,6 +65,39 @@ async def index() -> FileResponse:
 async def performed_studies_page() -> FileResponse:
     """Serve the performed studies browser."""
     return FileResponse(_TEMPLATE_DIR / "performed_studies.html")
+
+
+@router.get("/worklist-management", include_in_schema=False)
+async def worklist_management_page() -> FileResponse:
+    """Serve the scheduled worklist management page."""
+    return FileResponse(_TEMPLATE_DIR / "worklist_management.html")
+
+
+@router.get("/api/worklist", tags=["worklist"])
+async def list_worklist_items() -> list[dict]:
+    """Return scheduled worklist entries for management."""
+    if not settings.database.exists():
+        return []
+    with sqlite3.connect(settings.database) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            """SELECT id, patient_id, patient_name, accession_number, modality,
+                      requested_procedure_description, scheduled_station_ae_title,
+                      scheduled_start_date, scheduled_start_time
+               FROM worklist_items
+               ORDER BY scheduled_start_date, scheduled_start_time, id"""
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@router.delete("/api/worklist/{item_id}", tags=["worklist"])
+async def delete_worklist_item(item_id: int) -> dict[str, int | str]:
+    """Delete one scheduled worklist entry by its database identifier."""
+    with sqlite3.connect(settings.database) as connection:
+        cursor = connection.execute("DELETE FROM worklist_items WHERE id = ?", (item_id,))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Worklist item not found")
+    return {"deleted_id": item_id, "status": "deleted"}
 
 
 @router.post("/api/scan", tags=["scan"])
