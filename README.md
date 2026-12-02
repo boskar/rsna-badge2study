@@ -66,10 +66,10 @@ Default listener configuration in `.env`:
 RSNA_BADGE2STUDY_MWL_HOST=0.0.0.0
 RSNA_BADGE2STUDY_MWL_PORT=11112
 RSNA_BADGE2STUDY_MWL_AE_TITLE=BADGE2STUDY
-RSNA_BADGE2STUDY_SCHEDULED_STATION_AE_TITLE=
+RSNA_BADGE2STUDY_SCHEDULED_STATION_AE_TITLE=AE_Vscan_Air
 ```
 
-Configure the modality workstation with the server IP, TCP port `11112`, and Called AE Title `BADGE2STUDY`. Set `RSNA_BADGE2STUDY_SCHEDULED_STATION_AE_TITLE` to the actual AE Title configured on the ultrasound device. Do not guess this value: the Scheduled Station AE Title in each MWL item must identify the intended modality station. The listener binds to all network interfaces by default. Allow inbound TCP/11112 in the host firewall only from trusted modality devices or network segments; do not expose DICOM directly to the public internet.
+Configure the modality workstation with the server IP, TCP port `11112`, and Called AE Title `BADGE2STUDY`. The default Scheduled Station AE Title is `AE_Vscan_Air`, configurable through `RSNA_BADGE2STUDY_SCHEDULED_STATION_AE_TITLE`. It identifies the destination ultrasound device in each MWL item. The listener binds to all network interfaces by default. Allow inbound TCP/11112 in the host firewall only from trusted modality devices or network segments; do not expose DICOM directly to the public internet.
 
 The initial C-FIND implementation supports matching on Patient ID, Accession Number, Modality, and Scheduled Procedure Step Start Date (including date ranges). Responses include patient demographics, study/request identifiers, Accession Number, Requested Procedure Description, and Scheduled Procedure Step details.
 
@@ -88,7 +88,7 @@ Each accepted badge scan creates an initial worklist row with:
 - Scheduled Procedure Step Start Date: current server-local date (DICOM DA, `YYYYMMDD`)
 - Scheduled Procedure Step Start Time: `09:00:00` (DICOM TM, `HHMMSS`)
 - Modality: configured by `RSNA_BADGE2STUDY_MODALITY`, default `US`
-- Scheduled Station AE Title: configured by `RSNA_BADGE2STUDY_SCHEDULED_STATION_AE_TITLE`; it must match the target modality's AE Title
+- Scheduled Station AE Title: configured by `RSNA_BADGE2STUDY_SCHEDULED_STATION_AE_TITLE`, default `AE_Vscan_Air`
 
 The random birth date is generated only for proof-of-concept testing. It must not be mistaken for a real patient's demographic data. Existing SQLite databases are migrated automatically; existing worklist rows receive generated birth dates and identifiers during migration.
 
@@ -98,7 +98,7 @@ Example configuration:
 RSNA_BADGE2STUDY_MODALITY=US
 RSNA_BADGE2STUDY_STUDY_DESCRIPTION=Ultrasound
 RSNA_BADGE2STUDY_PATIENT_SEX=O
-RSNA_BADGE2STUDY_SCHEDULED_STATION_AE_TITLE=
+RSNA_BADGE2STUDY_SCHEDULED_STATION_AE_TITLE=AE_Vscan_Air
 ```
 
 ## Run the web application
