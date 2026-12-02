@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     def validate_ae_titles(cls, value: str, info) -> str:
         """Validate a DICOM AE title (1-16 characters)."""
         normalized = value.strip()
+        if not normalized and info.field_name == "scheduled_station_ae_title":
+            return "AE_Vscan_Air"
         if not normalized or len(normalized) > 16 or any(ord(c) < 32 for c in normalized):
             raise ValueError(f"{info.field_name.upper()} must contain 1-16 printable characters")
         return normalized
