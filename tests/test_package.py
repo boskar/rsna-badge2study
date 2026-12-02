@@ -9,7 +9,7 @@ from pydicom.uid import ExplicitVRLittleEndian, SecondaryCaptureImageStorage, ge
 
 from rsna_badge2study.config import Settings
 from rsna_badge2study.database import initialize_database, save_scanned_patient
-from rsna_badge2study.mwl_server import (
+from rsna_badge2study.main import _dicom_preview, _read_study_summary\nfrom rsna_badge2study.mwl_server import (
     build_worklist_response,
     _matches,
     _date_matches,
@@ -136,3 +136,43 @@ def test_worklist_response_includes_vscan_patient_and_request_fields(tmp_path) -
     assert step.ScheduledProcedureStepStartTime == "090000"
     assert step.ScheduledProcedureStepID == saved["scheduled_procedure_step_id"]
     assert step.ScheduledProcedureStepDescription == "Ultrasound"
+
+
+
+def test_performed_study_summary_groups_instances_by_accession(tmp_path) -> None:
+    first, first_meta = _example_dicom()
+    first.StudyDate = "20261202"
+    first.StudyTime = "091500"
+    second, second_meta = _example_dicom()
+    second.AccessionNumber = first.AccessionNumber
+    second.StudyDate = "20261202"
+    second.StudyTime = "091500"
+    store_dicom_instance(first, first_meta, tmp_path)
+    store_dicom_instance(second, second_meta, tmp_path)
+
+    summary = _read_study_summary(tmp_path / "RSNA123456", "RSNA123456")
+    assert summary is not None
+    assert summary["patient_name"] == "Bozek^Oskar"
+    assert summary["accession_number"] == "RSNA123456"
+    assert summary["study_date"] == "20261202"
+    assert summary["study_time"] == "091500"
+    assert summary["image_count"] == 2
+    assert len(summary["instances"]) == 2
+
+
+def test_dicom_preview_returns_png_for_uncompressed_monochrome_image() -> None:
+    dataset = Dataset()
+    dataset.file_meta = FileMetaDataset()
+    dataset.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    dataset.Rows = 2
+    dataset.Columns = 2
+    dataset.SamplesPerPixel = 1
+    dataset.PhotometricInterpretation = "MONOCHROME2"
+    dataset.BitsAllocated = 8
+    dataset.BitsStored = 8
+    dataset.HighBit = 7
+    dataset.PixelRepresentation = 0
+    dataset.PixelData = bytes([0, 64, 128, 255])
+
+    png = _dicom_preview(dataset)
+    assert png.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
