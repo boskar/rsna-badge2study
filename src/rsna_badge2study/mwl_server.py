@@ -16,6 +16,7 @@ from pynetdicom.presentation import StoragePresentationContexts
 from pynetdicom.sop_class import ModalityWorklistInformationFind
 
 from rsna_badge2study.config import settings
+from rsna_badge2study.ai_analysis import note_received_instance
 
 LOGGER = logging.getLogger(__name__)
 _ACCESSION_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,15}\Z")
@@ -149,6 +150,7 @@ def handle_store(event: Any) -> int:
         dataset = event.dataset
         file_meta = event.file_meta
         path = store_dicom_instance(dataset, file_meta)
+        note_received_instance(str(dataset.AccessionNumber))
         LOGGER.info(
             "Stored DICOM instance: accession=%s sop_instance_uid=%s path=%s",
             dataset.AccessionNumber, dataset.SOPInstanceUID, path,
