@@ -105,7 +105,7 @@
                         const response = await fetch("./api/scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ payload: value }) });
                         const data = await response.json();
                         if (!response.ok) throw new Error(data.detail || "Unable to process the QR code.");
-                        showResult("Patient saved\\nPatient ID: " + data.patient_id + "\\nPatient Name (DICOM): " + data.patient_name + "\\nAccession Number: " + data.accession_number + "\\nStudy ID: " + data.study_id + "\\nScheduled Date: " + data.scheduled_start_date + "\\nScheduled Time: " + data.scheduled_start_time + "\\nRequested Procedure Description: " + data.requested_procedure_description + "\\nModality: " + data.modality, "success");
+                        showResult("Patient saved\nPatient ID: " + data.patient_id + "\nPatient Name (DICOM): " + data.patient_name + "\nAccession Number: " + data.accession_number + "\nStudy ID: " + data.study_id + "\nScheduled Date: " + data.scheduled_start_date + "\nScheduled Time: " + data.scheduled_start_time + "\nRequested Procedure Description: " + data.requested_procedure_description + "\nModality: " + data.modality, "success");
                     } catch (error) {
                         showResult("QR processing error: " + error.message, "error");
                     }
