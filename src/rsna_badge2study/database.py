@@ -1,9 +1,22 @@
 """SQLite database setup and worklist persistence."""
 import secrets
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
+
+from pydicom.uid import generate_uid
+
 from rsna_badge2study.config import settings
+
+
+BIRTH_DATE_START = date(1950, 1, 1)
+BIRTH_DATE_END = date(2010, 12, 31)
+
+
+def _random_birth_date() -> str:
+    """Return a stable, randomly generated proof-of-concept DICOM DA date."""
+    days = (BIRTH_DATE_END - BIRTH_DATE_START).days
+    return (BIRTH_DATE_START + timedelta(days=secrets.randbelow(days + 1))).strftime("%Y%m%d")
 
 
 def initialize_database(database_path: Path | None = None) -> None:
@@ -16,11 +29,16 @@ def initialize_database(database_path: Path | None = None) -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 patient_id TEXT NOT NULL,
                 patient_name TEXT,
+                patient_birth_date TEXT,
+                patient_sex TEXT,
                 accession_number TEXT,
                 study_id TEXT,
+                study_instance_uid TEXT,
+                requested_procedure_id TEXT,
                 requested_procedure_description TEXT,
                 modality TEXT,
                 scheduled_station_ae_title TEXT,
+                scheduled_procedure_step_id TEXT,
                 scheduled_start_datetime TEXT,
                 scheduled_start_date TEXT,
                 scheduled_start_time TEXT,
@@ -30,9 +48,44 @@ def initialize_database(database_path: Path | None = None) -> None:
         existing_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(worklist_items)")
         }
-        for column in ("study_id", "scheduled_start_date", "scheduled_start_time"):
+        migrations = {
+            "study_id": "TEXT",
+            "scheduled_start_date": "TEXT",
+            "scheduled_start_time": "TEXT",
+            "patient_birth_date": "TEXT",
+            "patient_sex": "TEXT",
+            "study_instance_uid": "TEXT",
+            "requested_procedure_id": "TEXT",
+            "scheduled_procedure_step_id": "TEXT",
+        }
+        for column, sql_type in migrations.items():
             if column not in existing_columns:
-                connection.execute(f"ALTER TABLE worklist_items ADD COLUMN {column} TEXT")
+                connection.execute(f"ALTER TABLE worklist_items ADD COLUMN {column} {sql_type}")
+
+        # Backfill older proof-of-concept rows so MWL can return stable identifiers and demographics.
+        rows = connection.execute(
+            """SELECT id, accession_number, patient_birth_date, patient_sex,
+                      study_instance_uid, requested_procedure_id,
+                      scheduled_procedure_step_id, scheduled_station_ae_title
+               FROM worklist_items"""
+        ).fetchall()
+        for row in rows:
+            accession = row[1] or ""
+            connection.execute(
+                """UPDATE worklist_items SET
+                    patient_birth_date = COALESCE(NULLIF(patient_birth_date, ''), ?),
+                    patient_sex = COALESCE(NULLIF(patient_sex, ''), ?),
+                    study_instance_uid = COALESCE(NULLIF(study_instance_uid, ''), ?),
+                    requested_procedure_id = COALESCE(NULLIF(requested_procedure_id, ''), ?),
+                    scheduled_procedure_step_id = COALESCE(NULLIF(scheduled_procedure_step_id, ''), ?),
+                    scheduled_station_ae_title = COALESCE(NULLIF(scheduled_station_ae_title, ''), ?)
+                   WHERE id = ?""",
+                (
+                    _random_birth_date(), settings.patient_sex, generate_uid(),
+                    accession, accession, settings.scheduled_station_ae_title,
+                    row[0],
+                ),
+            )
         connection.execute("""
             CREATE INDEX IF NOT EXISTS idx_worklist_patient_id
             ON worklist_items (patient_id)
@@ -56,6 +109,8 @@ def save_scanned_patient(
     path.parent.mkdir(parents=True, exist_ok=True)
     study_date = date.today().strftime("%Y%m%d")
     study_time = "090000"
+    birth_date = _random_birth_date()
+    study_instance_uid = generate_uid()
 
     with sqlite3.connect(path) as connection:
         for _ in range(20):
@@ -64,14 +119,18 @@ def save_scanned_patient(
                 cursor = connection.execute(
                     """
                     INSERT INTO worklist_items (
-                        patient_id, patient_name, accession_number, study_id,
-                        requested_procedure_description, modality,
+                        patient_id, patient_name, patient_birth_date, patient_sex,
+                        accession_number, study_id, study_instance_uid,
+                        requested_procedure_id, requested_procedure_description,
+                        modality, scheduled_station_ae_title, scheduled_procedure_step_id,
                         scheduled_start_datetime, scheduled_start_date, scheduled_start_time
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        patient_id, patient_name, accession_number, accession_number,
-                        settings.study_description, settings.modality,
+                        patient_id, patient_name, birth_date, settings.patient_sex,
+                        accession_number, accession_number, study_instance_uid,
+                        accession_number, settings.study_description, settings.modality,
+                        settings.scheduled_station_ae_title, accession_number,
                         f"{study_date}T{study_time}", study_date, study_time,
                     ),
                 )
@@ -79,10 +138,16 @@ def save_scanned_patient(
                     "id": int(cursor.lastrowid),
                     "patient_id": patient_id,
                     "patient_name": patient_name,
+                    "patient_birth_date": birth_date,
+                    "patient_sex": settings.patient_sex,
                     "accession_number": accession_number,
                     "study_id": accession_number,
+                    "study_instance_uid": study_instance_uid,
+                    "requested_procedure_id": accession_number,
                     "requested_procedure_description": settings.study_description,
                     "modality": settings.modality,
+                    "scheduled_station_ae_title": settings.scheduled_station_ae_title,
+                    "scheduled_procedure_step_id": accession_number,
                     "scheduled_start_date": study_date,
                     "scheduled_start_time": study_time,
                 }
