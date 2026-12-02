@@ -39,13 +39,12 @@ async def index() -> FileResponse:
 
 @router.post("/api/scan", tags=["scan"])
 async def scan_badge(request: ScanRequest) -> dict[str, str | int]:
-    """Parse a badge QR code and store the patient identity."""
+    """Parse a badge QR code and store its initial DICOM worklist entry."""
     try:
         patient = parse_badge_qr(request.payload)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
-    row_id = save_scanned_patient(patient.patient_id, patient.patient_name)
-    return {"id": row_id, "patient_id": patient.patient_id, "patient_name": patient.patient_name}
+    return save_scanned_patient(patient.patient_id, patient.patient_name)
 
 @router.get("/health", tags=["system"])
 async def health() -> dict[str, str]:
