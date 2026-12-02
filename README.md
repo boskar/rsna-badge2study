@@ -5,7 +5,7 @@ RSNA Badge2Study is a proof-of-concept application for turning conference badge 
 The application combines:
 
 - FastAPI web application with an English-language browser UI
-- QR badge scanner using the browser camera and `BarcodeDetector`
+- RSNA badge QR code scanner using the browser camera and `BarcodeDetector`
 - SQLite-backed DICOM Modality Worklist SCP (C-FIND)
 - DICOM Storage SCP (C-STORE)
 - Performed Studies gallery with browser previews
@@ -59,7 +59,7 @@ The application starts both the HTTP server and the combined DICOM MWL/Storage S
 
 | Page / endpoint | URL |
 |---|---|
-| QR Code Scanner | `http://127.0.0.1:8000/badge2study/` |
+| RSNA Badge QR Code Scanner | `http://127.0.0.1:8000/badge2study/` |
 | Performed Studies | `http://127.0.0.1:8000/badge2study/performed-studies` |
 | Worklist Management | `http://127.0.0.1:8000/badge2study/worklist-management` |
 | Health check | `http://127.0.0.1:8000/badge2study/health` |
@@ -87,7 +87,7 @@ The `proxy_pass` target intentionally has no trailing slash or URI component. Do
 
 ## QR badge format
 
-The scanner expects exactly five dollar-separated fields:
+The RSNA badge scanner accepts the RSNA badge payload format only. It expects exactly five dollar-separated fields:
 
 ```text
 PatientID$Issuer$FirstName$LastName$Context
@@ -99,7 +99,7 @@ Example:
 206642$RSNA1226$Oskar$Bozek$Slaski Uniwersytet Medyczny w Katowicach
 ```
 
-The parser uses:
+The parser extracts the following values from that RSNA badge format:
 
 - `PatientID` as DICOM Patient ID
 - `FirstName` and `LastName` to build DICOM Patient Name in `Family^Given` order (example: `Bozek^Oskar`)
@@ -293,7 +293,7 @@ src/rsna_badge2study/
     mwl_server.py       Combined DICOM MWL C-FIND and Storage C-STORE SCP
     qr_parser.py        Badge QR payload parser
     templates/
-        index.html              QR Code Scanner
+        index.html              RSNA Badge QR Code Scanner
         performed_studies.html  Performed Studies gallery and AI report
         worklist_management.html Worklist Management
 tests/
