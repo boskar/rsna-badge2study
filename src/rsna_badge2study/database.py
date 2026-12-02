@@ -88,6 +88,21 @@ def initialize_database(database_path: Path | None = None) -> None:
                 ),
             )
         connection.execute("""
+            CREATE TABLE IF NOT EXISTS study_analysis (
+                accession_number TEXT PRIMARY KEY,
+                status TEXT NOT NULL DEFAULT 'receiving',
+                report TEXT,
+                error_message TEXT,
+                model TEXT,
+                prompt_version TEXT,
+                image_count INTEGER NOT NULL DEFAULT 0,
+                last_received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                stable_at TEXT,
+                completed_at TEXT,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        connection.execute("""
             CREATE INDEX IF NOT EXISTS idx_worklist_patient_id
             ON worklist_items (patient_id)
         """)
