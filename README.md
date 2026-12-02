@@ -2,7 +2,7 @@
 
 Python application for collecting study information from QR codes, exposing a DICOM Modality Worklist (MWL), and receiving DICOM images.
 
-The current stage provides a FastAPI web UI with a browser-based QR scanner, QR payload parsing, SQLite persistence of initial DICOM worklist attributes, a DICOM MWL SCP supporting C-FIND, and a DICOM Storage SCP supporting C-STORE.
+The application provides a FastAPI web UI with a browser-based QR scanner, SQLite-backed DICOM Modality Worklist (C-FIND), DICOM Storage (C-STORE), and a Performed Studies page that lists received studies, image counts, and browser previews.
 
 ## Requirements
 
@@ -123,7 +123,7 @@ uvicorn rsna_badge2study.main:app --host 127.0.0.1 --port 8000
 
 The browser camera API requires a secure context (HTTPS or localhost) and user permission. QR detection currently uses the browser BarcodeDetector API, which is not available in every browser.
 
-## Database and image storage
+## Performed Studies\n\nOpen **Performed Studies** from the QR scanner home page (or visit `/badge2study/performed-studies`) to browse received studies. Studies are grouped by Accession Number and display Patient Name, Accession Number, Study Date, Study Time, image count, and a thumbnail for each received instance. Thumbnails are generated as PNG previews from the original DICOM files; the original instances remain unchanged on disk. The first frame is shown for multi-frame objects. Preview decoding depends on the pixel data transfer syntax and installed pydicom handlers; unsupported compressed syntaxes may require an additional decoder plugin.\n\n## Database and image storage
 
 SQLite is used for local persistence. By default, the database lives at `data/rsna_badge2study.sqlite3`. DICOM instances are stored under `data/dicom/`. Override the database path with `RSNA_BADGE2STUDY_DATABASE` and the image directory with `RSNA_BADGE2STUDY_DICOM_STORAGE_DIRECTORY` in `.env`.
 
