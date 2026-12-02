@@ -28,6 +28,11 @@
         .image-card img { display: block; width: 100%; height: 150px; object-fit: contain; background: #151b27; border-radius: 6px; }
         .image-card figcaption { padding: 7px 2px 1px; color: #647087; font-size: .72rem; overflow-wrap: anywhere; }
         .empty { padding: 30px; text-align: center; color: #647087; }
+        .analysis { margin-top: 20px; padding: 16px; border: 1px solid #e6eaf0; border-radius: 10px; background: #fbfcfe; }
+        .analysis h3 { margin: 0 0 10px; font-size: 1rem; }
+        .analysis-report { white-space: pre-wrap; line-height: 1.55; }
+        .analysis-error { color: #a12b2b; }
+        .analysis button { margin-top: 10px; border: 0; border-radius: 8px; padding: 8px 12px; background: #edf0f5; cursor: pointer; font: inherit; }
         .refresh { border: 0; border-radius: 9px; padding: 9px 13px; background: #edf0f5; color: #26334a; font: inherit; font-weight: 650; cursor: pointer; }
         @media (max-width: 520px) { body { padding: 14px 10px; } header, .study { padding: 18px; } .images { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     </style>
@@ -106,6 +111,39 @@
                     images.appendChild(figure);
                 }
                 section.appendChild(images);
+                const analysis = document.createElement("div");
+                analysis.className = "analysis";
+                addText(analysis, "h3", "AI-assisted research review");
+                const result = study.analysis || { status: "not_analyzed" };
+                addText(analysis, "p", "Status: " + result.status.replaceAll("_", " "));
+                if (result.report) {
+                    addText(analysis, "div", result.report, "analysis-report");
+                    addText(analysis, "p", "Model: " + (result.model || "—") +
+                        " · Images analyzed: " + (result.image_count || "—"));
+                }
+                if (result.error_message) addText(analysis, "p", result.error_message, "analysis-error");
+                if (result.status === "failed" || result.status === "stable" ||
+                    result.status === "not_analyzed") {
+                    const retry = document.createElement("button");
+                    retry.type = "button";
+                    retry.textContent = "Run analysis";
+                    retry.addEventListener("click", async () => {
+                        retry.disabled = true;
+                        try {
+                            const response = await fetch("./api/performed-studies/" +
+                                encodeURIComponent(study.accession_number) + "/analyze", { method: "POST" });
+                            const body = await response.json();
+                            if (!response.ok) throw new Error(body.detail || "Unable to start analysis.");
+                            await loadStudies();
+                        } catch (error) {
+                            addText(analysis, "p", error.message, "analysis-error");
+                            retry.disabled = false;
+                        }
+                    });
+                    analysis.appendChild(retry);
+                }
+                addText(analysis, "p", "AI-generated research/educational interpretation only; not a diagnostic report. Requires qualified professional review.");
+                section.appendChild(analysis);
                 studiesContainer.appendChild(section);
             }
         } catch (error) {
