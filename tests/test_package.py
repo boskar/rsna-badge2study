@@ -1,14 +1,19 @@
-"""Tests for DICOM MWL configuration and response datasets."""
+"""Tests for DICOM MWL configuration and Storage SCP persistence."""
 import sqlite3
 from datetime import date, datetime
+from types import SimpleNamespace
 
-from pydicom.dataset import Dataset
+from pydicom.dataset import Dataset, FileMetaDataset
+from pydicom.uid import ExplicitVRLittleEndian, SecondaryCaptureImageStorage, generate_uid
+
 from rsna_badge2study.config import Settings
 from rsna_badge2study.database import initialize_database, save_scanned_patient
 from rsna_badge2study.mwl_server import (
     build_worklist_response,
     _matches,
     _date_matches,
+    store_dicom_instance,
+    handle_store,
 )
 
 
@@ -19,6 +24,7 @@ def test_mwl_listener_defaults() -> None:
     assert config.mwl_ae_title == "BADGE2STUDY"
     assert config.patient_sex == "O"
     assert config.scheduled_station_ae_title == "AE_Vscan_Air"
+    assert config.dicom_storage_directory == "data/dicom"
 
 
 def test_patient_sex_validation() -> None:
@@ -48,6 +54,56 @@ def test_dicom_matching_helpers() -> None:
     assert not _matches("206642", "207*")
     assert _date_matches("20261202", "20261201-20261203")
     assert not _date_matches("20261204", "20261201-20261203")
+
+
+def _example_dicom() -> tuple[Dataset, FileMetaDataset]:
+    instance_uid = generate_uid()
+    dataset = Dataset()
+    dataset.PatientName = "Bozek^Oskar"
+    dataset.PatientID = "206642"
+    dataset.AccessionNumber = "RSNA123456"
+    dataset.SOPClassUID = SecondaryCaptureImageStorage
+    dataset.SOPInstanceUID = instance_uid
+    file_meta = FileMetaDataset()
+    file_meta.MediaStorageSOPClassUID = SecondaryCaptureImageStorage
+    file_meta.MediaStorageSOPInstanceUID = instance_uid
+    file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    return dataset, file_meta
+
+
+def test_storage_instance_is_saved_under_accession_and_instance_uid(tmp_path) -> None:
+    dataset, file_meta = _example_dicom()
+    saved_path = store_dicom_instance(dataset, file_meta, tmp_path)
+    assert saved_path == tmp_path / "RSNA123456" / f"{dataset.SOPInstanceUID}.dcm"
+    assert saved_path.is_file()
+
+    from pydicom import dcmread
+
+    stored = dcmread(saved_path)
+    assert stored.PatientID == "206642"
+    assert stored.AccessionNumber == "RSNA123456"
+    assert stored.SOPInstanceUID == dataset.SOPInstanceUID
+
+
+def test_storage_rejects_missing_or_unsafe_accession_number(tmp_path) -> None:
+    dataset, file_meta = _example_dicom()
+    dataset.AccessionNumber = "../outside"
+    try:
+        store_dicom_instance(dataset, file_meta, tmp_path)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Expected unsafe Accession Number to be rejected")
+
+
+def test_c_store_handler_returns_success(tmp_path, monkeypatch) -> None:
+    dataset, file_meta = _example_dicom()
+    monkeypatch.setattr(
+        "rsna_badge2study.mwl_server.settings.dicom_storage_directory", tmp_path
+    )
+    status = handle_store(SimpleNamespace(dataset=dataset, file_meta=file_meta))
+    assert status == 0x0000
+    assert (tmp_path / "RSNA123456" / f"{dataset.SOPInstanceUID}.dcm").is_file()
 
 
 def test_worklist_response_includes_vscan_patient_and_request_fields(tmp_path) -> None:
