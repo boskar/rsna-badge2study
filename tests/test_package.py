@@ -1,5 +1,6 @@
 """Tests for DICOM MWL configuration and Storage SCP persistence."""
 import sqlite3
+from pathlib import Path
 from datetime import date, datetime
 from types import SimpleNamespace
 
@@ -24,7 +25,7 @@ def test_mwl_listener_defaults() -> None:
     assert config.mwl_ae_title == "BADGE2STUDY"
     assert config.patient_sex == "O"
     assert config.scheduled_station_ae_title == "AE_Vscan_Air"
-    assert config.dicom_storage_directory == "data/dicom"
+    assert config.dicom_storage_directory == Path("data/dicom")
 
 
 def test_patient_sex_validation() -> None:
