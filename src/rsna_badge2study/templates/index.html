@@ -164,7 +164,7 @@
                         });
                         const data = await response.json();
                         if (!response.ok) throw new Error(data.detail || "Unable to process the QR code.");
-                        showResult("Patient saved\\nPatient ID: " + data.patient_id + "\\nPatient Name (DICOM): " + data.patient_name, "success");
+                        showResult("Patient saved\nPatient ID: " + data.patient_id + "\nPatient Name (DICOM): " + data.patient_name, "success");
                     } catch (error) {
                         showResult("QR processing error: " + error.message, "error");
                     }
