@@ -72,6 +72,7 @@ Each accepted badge scan creates an initial worklist row with:
 - Patient ID and Patient Name parsed from the QR payload
 - Accession Number: random `RSNA` plus six digits (10 characters total), within DICOM VR SH length limits
 - Study ID: the same value as Accession Number
+- Requested Procedure Description (DICOM MWL attribute `(0032,1060)`, VR LO): configured by `RSNA_BADGE2STUDY_STUDY_DESCRIPTION`, default `Ultrasound` (maximum 64 characters)
 - Scheduled Procedure Step Start Date: current server-local date (DICOM DA, `YYYYMMDD`)
 - Scheduled Procedure Step Start Time: `09:00:00` (DICOM TM, `HHMMSS`)
 - Modality: configured by `RSNA_BADGE2STUDY_MODALITY`, default `US`
@@ -80,9 +81,10 @@ Example configuration in `.env`:
 
 ```dotenv
 RSNA_BADGE2STUDY_MODALITY=US
+RSNA_BADGE2STUDY_STUDY_DESCRIPTION=Ultrasound
 ```
 
-Existing SQLite databases are migrated automatically when the application starts.
+Existing SQLite databases are migrated automatically when the application starts. The description is stored in the existing `requested_procedure_description` column so it can be returned using the standard MWL Requested Procedure module attribute; no private DICOM attribute is introduced.
 
 ## Database
 
