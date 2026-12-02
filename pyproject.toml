@@ -12,6 +12,8 @@ dependencies = [
     "fastapi>=0.115,<1",
     "uvicorn[standard]>=0.30,<1",
     "pynetdicom>=2.1,<4",
+    "pydantic-settings>=2.4,<3",
+    "python-dotenv>=1.0,<2",
 ]
 
 [project.optional-dependencies]
