@@ -1,8 +1,8 @@
 # RSNA Badge2Study
 
-A Python project built around [pynetdicom](https://pypi.org/project/pynetdicom/) for exposing a DICOM Modality Worklist (MWL) and receiving DICOM images.
+Python application for collecting study information from QR codes, exposing a DICOM Modality Worklist (MWL), and receiving DICOM images.
 
-> Early scaffold: the DICOM services are not implemented yet.
+The current stage provides an initial FastAPI web UI with a browser-based QR scanner and a starter SQLite schema. QR payload parsing and DICOM services are not implemented yet.
 
 ## Requirements
 
@@ -31,6 +31,22 @@ python -m pip install --upgrade pip
 pip install -e ".[dev]"
 ```
 
+## Run the web application
+
+```bash
+uvicorn rsna_badge2study.main:app --reload
+```
+
+Open http://127.0.0.1:8000. The browser camera API requires a secure context (HTTPS or localhost) and user permission. QR detection currently uses the browser BarcodeDetector API, which is not available in every browser.
+
+The health endpoint is available at http://127.0.0.1:8000/health.
+
+## Database
+
+SQLite is used for the initial local persistence layer. By default, the database will live at `data/rsna_badge2study.sqlite3`. Override this path with the `RSNA_BADGE2STUDY_DATABASE` environment variable.
+
+The initial `worklist_items` table contains the core fields that will later be mapped to DICOM Modality Worklist attributes. The database file is local runtime data and is not committed to Git.
+
 ## Run tests
 
 ```bash
@@ -40,15 +56,18 @@ pytest
 ## Project layout
 
 ```text
-src/rsna_badge2study/   Application package
-tests/                  Automated tests
-pyproject.toml          Project metadata and dependencies
+src/rsna_badge2study/
+    main.py             FastAPI application
+    database.py         SQLite initialization and initial schema
+    templates/index.html QR scanner UI
+tests/
+pyproject.toml
 ```
 
 ## Planned components
 
-- DICOM Modality Worklist SCP
-- DICOM Storage SCP for receiving images
-- Configuration and runtime entry point
-
-The DICOM networking behavior, persistence layer, and deployment configuration will be designed and implemented in subsequent steps.
+- Define and parse the QR payload format
+- Validate and persist parsed patient/study data
+- DICOM Modality Worklist SCP (C-FIND)
+- DICOM Storage SCP (C-STORE)
+- Configuration, logging, and deployment hardening
