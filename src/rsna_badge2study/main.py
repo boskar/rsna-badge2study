@@ -16,6 +16,7 @@ import pydicom
 import uvicorn
 
 from rsna_badge2study.config import settings
+from rsna_badge2study.ai_analysis import analyze_study, get_study_analysis
 from rsna_badge2study.database import initialize_database, save_scanned_patient
 from rsna_badge2study.mwl_server import start_dicom_server
 from rsna_badge2study.qr_parser import parse_badge_qr
@@ -146,6 +147,7 @@ def _read_study_summary(directory: Path, accession_number: str) -> dict | None:
         "study_date": study_metadata["study_date"],
         "study_time": study_metadata["study_time"],
         "image_count": len(instances),
+        "analysis": get_study_analysis(accession_number),
         "instances": instances,
     }
 
@@ -229,6 +231,20 @@ async def performed_study_preview(accession_number: str, instance_uid: str) -> S
             detail="This DICOM image cannot be decoded by the installed pixel data handlers.",
         ) from error
     return StreamingResponse(BytesIO(png), media_type="image/png")
+
+
+@router.post("/api/performed-studies/{accession_number}/analyze", tags=["performed-studies"])
+async def retry_study_analysis(accession_number: str) -> dict:
+    """Manually retry AI analysis for a received study."""
+    if not _ACCESSION_PATTERN.fullmatch(accession_number):
+        raise HTTPException(status_code=404, detail="Study not found")
+    if not (settings.dicom_storage_directory / accession_number).is_dir():
+        raise HTTPException(status_code=404, detail="Study not found")
+    if not settings.ai_enabled:
+        raise HTTPException(status_code=409, detail="AI analysis is disabled")
+    import threading
+    threading.Thread(target=analyze_study, args=(accession_number,), daemon=True).start()
+    return {"status": "processing", "accession_number": accession_number}
 
 
 @router.get("/health", tags=["system"])
