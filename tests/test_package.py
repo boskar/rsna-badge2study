@@ -1,7 +1,23 @@
 """Tests for DICOM worklist persistence."""
 import sqlite3
 from datetime import date
+from rsna_badge2study.config import Settings
 from rsna_badge2study.database import initialize_database, save_scanned_patient
+
+
+def test_study_description_defaults_to_ultrasound() -> None:
+    config = Settings(_env_file=None)
+    assert config.study_description == "Ultrasound"
+
+
+def test_study_description_obeys_dicom_lo_length_limit() -> None:
+    assert Settings(_env_file=None, study_description="X" * 64).study_description == "X" * 64
+    try:
+        Settings(_env_file=None, study_description="X" * 65)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Expected a validation error for a DICOM LO value over 64 chars")
 
 
 def test_database_initialization_creates_worklist_table(tmp_path) -> None:
@@ -10,7 +26,7 @@ def test_database_initialization_creates_worklist_table(tmp_path) -> None:
     with sqlite3.connect(database_path) as connection:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(worklist_items)")}
     assert {"patient_id", "patient_name", "accession_number", "study_id", "modality",
-            "scheduled_start_date", "scheduled_start_time"} <= columns
+            "requested_procedure_description", "scheduled_start_date", "scheduled_start_time"} <= columns
 
 
 def test_initialize_database_migrates_existing_schema(tmp_path) -> None:
@@ -38,12 +54,14 @@ def test_save_scanned_patient_creates_dicom_fields(tmp_path) -> None:
     assert str(saved["accession_number"]).startswith("RSNA")
     assert saved["study_id"] == saved["accession_number"]
     assert saved["modality"] == "US"
+    assert saved["requested_procedure_description"] == "Ultrasound"
     assert saved["scheduled_start_date"] == date.today().strftime("%Y%m%d")
     assert saved["scheduled_start_time"] == "090000"
     with sqlite3.connect(database_path) as connection:
         row = connection.execute(
-            "SELECT accession_number, study_id, modality, scheduled_start_date, scheduled_start_time "
-            "FROM worklist_items WHERE id = ?", (saved["id"],)
+            "SELECT accession_number, study_id, requested_procedure_description, modality, "
+            "scheduled_start_date, scheduled_start_time FROM worklist_items WHERE id = ?",
+            (saved["id"],)
         ).fetchone()
-    assert row == (saved["accession_number"], saved["accession_number"], "US",
+    assert row == (saved["accession_number"], saved["accession_number"], "Ultrasound", "US",
                    date.today().strftime("%Y%m%d"), "090000")
