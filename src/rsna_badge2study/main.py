@@ -9,8 +9,8 @@ import re
 import numpy as np
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel
 from PIL import Image
+from pydantic import BaseModel
 import pydicom
 import uvicorn
 
@@ -22,8 +22,8 @@ from rsna_badge2study.qr_parser import parse_badge_qr
 LOGGER = logging.getLogger(__name__)
 _TEMPLATE_DIR = Path(__file__).parent / "templates"
 router = APIRouter(prefix=settings.app_base_path)
-_ACCESSION_PATTERN = re.compile(r"[A-Za-z0-9_.-]{1,16}\\Z")
-_UID_PATTERN = re.compile(r"[0-9]+(?:\\.[0-9]+)*\\Z")
+_ACCESSION_PATTERN = re.compile(r"[A-Za-z0-9_.-]{1,16}\Z")
+_UID_PATTERN = re.compile(r"[0-9]+(?:\.[0-9]+)*\Z")
 
 
 class ScanRequest(BaseModel):
