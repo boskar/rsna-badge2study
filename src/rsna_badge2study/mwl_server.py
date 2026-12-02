@@ -66,23 +66,28 @@ def _row_matches(row: sqlite3.Row, identifier: Dataset) -> bool:
 def build_worklist_response(row: sqlite3.Row) -> Dataset:
     """Build a standard MWL response dataset for one stored worklist row."""
     response = Dataset()
+    response.SpecificCharacterSet = "ISO_IR 192"
     response.PatientID = row["patient_id"]
-    if row["patient_name"]:
-        response.PatientName = row["patient_name"]
-    if row["accession_number"]:
-        response.AccessionNumber = row["accession_number"]
-    if row["study_id"]:
-        response.StudyID = row["study_id"]
-    if row["requested_procedure_description"]:
-        response.RequestedProcedureDescription = row["requested_procedure_description"]
+    response.PatientName = row["patient_name"] or ""
+    response.PatientBirthDate = row["patient_birth_date"] or ""
+    response.PatientSex = row["patient_sex"] or settings.patient_sex
+    response.AccessionNumber = row["accession_number"] or ""
+    response.StudyID = row["study_id"] or ""
+    response.StudyInstanceUID = row["study_instance_uid"] or ""
+    response.RequestedProcedureID = row["requested_procedure_id"] or ""
+    response.RequestedProcedureDescription = row["requested_procedure_description"] or ""
 
     step = Dataset()
     step.Modality = row["modality"] or settings.modality
+    step.ScheduledStationAETitle = (
+        row["scheduled_station_ae_title"] or settings.scheduled_station_ae_title
+    )
     step.ScheduledProcedureStepStartDate = row["scheduled_start_date"] or ""
     step.ScheduledProcedureStepStartTime = row["scheduled_start_time"] or ""
-    step.ScheduledProcedureStepID = row["accession_number"] or ""
-    # The destination station is not yet modelled/configured; return it as an empty Type 2 value.
-    step.ScheduledStationAETitle = row["scheduled_station_ae_title"] or ""
+    step.ScheduledProcedureStepID = row["scheduled_procedure_step_id"] or ""
+    step.ScheduledProcedureStepDescription = (
+        row["requested_procedure_description"] or ""
+    )
     response.ScheduledProcedureStepSequence = [step]
     return response
 
