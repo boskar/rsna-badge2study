@@ -1,22 +1,30 @@
 """Application configuration loaded from environment variables and .env."""
 from pathlib import Path
 import re
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+
 class Settings(BaseSettings):
     """Runtime settings for the web application, DICOM services and persistence."""
+
     model_config = SettingsConfigDict(
-        env_file=".env", env_prefix="RSNA_BADGE2STUDY_",
-        env_file_encoding="utf-8", extra="ignore",
+        env_file=".env",
+        env_prefix="RSNA_BADGE2STUDY_",
+        env_file_encoding="utf-8",
+        extra="ignore",
     )
+
     app_base_path: str = "/badge2study"
     database: Path = Path("data/rsna_badge2study.sqlite3")
     modality: str = "US"
     study_description: str = "Ultrasound"
+    patient_sex: str = "O"
     mwl_host: str = "0.0.0.0"
     mwl_port: int = 11112
     mwl_ae_title: str = "BADGE2STUDY"
+    scheduled_station_ae_title: str = ""
 
     @field_validator("app_base_path")
     @classmethod
@@ -39,6 +47,15 @@ class Settings(BaseSettings):
             raise ValueError("MODALITY must be a valid DICOM CS value of 1-16 characters")
         return normalized
 
+    @field_validator("patient_sex")
+    @classmethod
+    def validate_patient_sex(cls, value: str) -> str:
+        """Validate Patient Sex using the DICOM-defined values."""
+        normalized = value.strip().upper()
+        if normalized not in {"M", "F", "O"}:
+            raise ValueError("PATIENT_SEX must be M, F, or O (DICOM CS)")
+        return normalized
+
     @field_validator("study_description")
     @classmethod
     def validate_study_description(cls, value: str) -> str:
@@ -58,13 +75,16 @@ class Settings(BaseSettings):
             raise ValueError("MWL_PORT must be between 1 and 65535")
         return value
 
-    @field_validator("mwl_ae_title")
+    @field_validator("mwl_ae_title", "scheduled_station_ae_title")
     @classmethod
-    def validate_mwl_ae_title(cls, value: str) -> str:
-        """Validate a DICOM AE title (1-16 characters)."""
+    def validate_ae_titles(cls, value: str, info) -> str:
+        """Validate a DICOM AE title (1-16 characters); station title may be unset."""
         normalized = value.strip()
+        if not normalized and info.field_name == "scheduled_station_ae_title":
+            return ""
         if not normalized or len(normalized) > 16 or any(ord(c) < 32 for c in normalized):
-            raise ValueError("MWL_AE_TITLE must contain 1-16 printable characters")
+            raise ValueError(f"{info.field_name.upper()} must contain 1-16 printable characters")
         return normalized
+
 
 settings = Settings()
