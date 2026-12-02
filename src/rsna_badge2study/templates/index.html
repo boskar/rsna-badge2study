@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f7f8fa">
-    <title>QR Code Scanner - RSNA Badge2Study</title>
+    <title>RSNA Badge QR Code Scanner - RSNA Badge2Study</title>
     <style>
         :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f7f8fa; color: #172033; }
         * { box-sizing: border-box; }
@@ -34,15 +34,15 @@
 <body>
 <header>
     <p class="eyebrow">RSNA Badge2Study</p>
-    <h1>QR Code Scanner</h1>
+    <h1>RSNA Badge QR Code Scanner</h1>
     <nav class="nav" aria-label="Main navigation">
-        <a href="./" aria-current="page">QR Code Scanner</a>
+        <a href="./" aria-current="page">RSNA Badge QR Code Scanner</a>
         <a href="./performed-studies">Performed Studies</a>
         <a href="./worklist-management">Worklist Management</a>
     </nav>
 </header>
 <main>
-    <p class="intro">Scan the QR code on a badge to add the patient to the worklist.</p>
+    <p class="intro">Scan an RSNA badge QR code to add the patient to the worklist.</p>
     <video id="video" autoplay playsinline muted></video>
     <div class="actions">
         <button class="primary" id="startButton" type="button">Start scanner</button>
@@ -83,7 +83,7 @@
             scanning = true;
             startButton.disabled = true;
             stopButton.disabled = false;
-            showResult("Looking for a QR code...");
+            showResult("Looking for an RSNA badge QR code...");
             requestAnimationFrame(scan);
         } catch (error) {
             stopScanner();
@@ -100,14 +100,14 @@
                 if (codes.length > 0) {
                     const value = codes[0].rawValue;
                     stopScanner();
-                    showResult("QR code detected. Processing patient information...");
+                    showResult("RSNA badge QR code detected. Processing patient information...");
                     try {
                         const response = await fetch("./api/scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ payload: value }) });
                         const data = await response.json();
                         if (!response.ok) throw new Error(data.detail || "Unable to process the QR code.");
                         showResult("Patient saved\nPatient ID: " + data.patient_id + "\nPatient Name (DICOM): " + data.patient_name + "\nAccession Number: " + data.accession_number + "\nStudy ID: " + data.study_id + "\nScheduled Date: " + data.scheduled_start_date + "\nScheduled Time: " + data.scheduled_start_time + "\nRequested Procedure Description: " + data.requested_procedure_description + "\nModality: " + data.modality, "success");
                     } catch (error) {
-                        showResult("QR processing error: " + error.message, "error");
+                        showResult("RSNA badge QR processing error: " + error.message, "error");
                     }
                     return;
                 }
