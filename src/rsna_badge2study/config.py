@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     app_base_path: str = "/badge2study"
     database: Path = Path("data/rsna_badge2study.sqlite3")
+    dicom_storage_directory: Path = Path("data/dicom")
     modality: str = "US"
     study_description: str = "Ultrasound"
     patient_sex: str = "O"
