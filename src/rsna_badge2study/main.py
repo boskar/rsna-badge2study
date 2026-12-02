@@ -1,12 +1,19 @@
 """FastAPI application entry point."""
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
+from io import BytesIO
 import logging
-import uvicorn
+from pathlib import Path
+import re
+
+import numpy as np
 from fastapi import APIRouter, FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
+from PIL import Image
+import pydicom
+import uvicorn
+
 from rsna_badge2study.config import settings
 from rsna_badge2study.database import initialize_database, save_scanned_patient
 from rsna_badge2study.mwl_server import start_dicom_server
@@ -15,6 +22,8 @@ from rsna_badge2study.qr_parser import parse_badge_qr
 LOGGER = logging.getLogger(__name__)
 _TEMPLATE_DIR = Path(__file__).parent / "templates"
 router = APIRouter(prefix=settings.app_base_path)
+_ACCESSION_PATTERN = re.compile(r"[A-Za-z0-9_.-]{1,16}\\Z")
+_UID_PATTERN = re.compile(r"[0-9]+(?:\\.[0-9]+)*\\Z")
 
 
 class ScanRequest(BaseModel):
@@ -51,6 +60,12 @@ async def index() -> FileResponse:
     return FileResponse(_TEMPLATE_DIR / "index.html")
 
 
+@router.get("/performed-studies", include_in_schema=False)
+async def performed_studies_page() -> FileResponse:
+    """Serve the performed studies browser."""
+    return FileResponse(_TEMPLATE_DIR / "performed_studies.html")
+
+
 @router.post("/api/scan", tags=["scan"])
 async def scan_badge(request: ScanRequest) -> dict[str, str | int]:
     """Parse a badge QR code and store its initial DICOM worklist entry."""
@@ -59,6 +74,127 @@ async def scan_badge(request: ScanRequest) -> dict[str, str | int]:
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return save_scanned_patient(patient.patient_id, patient.patient_name)
+
+
+def _read_study_summary(directory: Path, accession_number: str) -> dict | None:
+    """Read metadata from stored instances and aggregate one performed study."""
+    instances = []
+    study_metadata = None
+    for file_path in sorted(directory.glob("*.dcm")):
+        try:
+            dataset = pydicom.dcmread(file_path, stop_before_pixels=True)
+            if str(getattr(dataset, "AccessionNumber", "") or "") != accession_number:
+                continue
+            instance_uid = str(getattr(dataset, "SOPInstanceUID", "") or "")
+            if not _UID_PATTERN.fullmatch(instance_uid):
+                continue
+            if study_metadata is None:
+                study_metadata = {
+                    "patient_name": str(getattr(dataset, "PatientName", "") or ""),
+                    "study_date": str(getattr(dataset, "StudyDate", "") or ""),
+                    "study_time": str(getattr(dataset, "StudyTime", "") or ""),
+                }
+            instances.append({
+                "sop_instance_uid": instance_uid,
+                "preview_url": (
+                    f"{settings.app_base_path}/api/performed-studies/"
+                    f"{accession_number}/instances/{instance_uid}/preview"
+                ),
+            })
+        except (OSError, ValueError, pydicom.errors.InvalidDicomError):
+            LOGGER.warning("Skipping unreadable DICOM file %s", file_path, exc_info=True)
+
+    if not instances or study_metadata is None:
+        return None
+    return {
+        "patient_name": study_metadata["patient_name"],
+        "accession_number": accession_number,
+        "study_date": study_metadata["study_date"],
+        "study_time": study_metadata["study_time"],
+        "image_count": len(instances),
+        "instances": instances,
+    }
+
+
+@router.get("/api/performed-studies", tags=["performed-studies"])
+async def list_performed_studies() -> list[dict]:
+    """List studies represented by DICOM instances received by the Storage SCP."""
+    root = settings.dicom_storage_directory
+    if not root.exists():
+        return []
+    studies = []
+    for directory in root.iterdir():
+        if not directory.is_dir() or not _ACCESSION_PATTERN.fullmatch(directory.name):
+            continue
+        summary = _read_study_summary(directory, directory.name)
+        if summary:
+            studies.append(summary)
+    studies.sort(
+        key=lambda study: (study["study_date"], study["study_time"], study["accession_number"]),
+        reverse=True,
+    )
+    return studies
+
+
+def _dicom_preview(dataset: pydicom.Dataset) -> bytes:
+    """Convert the first frame of a DICOM image to a browser-friendly PNG preview."""
+    pixels = dataset.pixel_array
+    if pixels.ndim >= 3 and getattr(dataset, "NumberOfFrames", 1) > 1:
+        pixels = pixels[0]
+
+    photometric = str(getattr(dataset, "PhotometricInterpretation", "MONOCHROME2"))
+    if pixels.ndim == 2:
+        pixels = pixels.astype(np.float32)
+        finite = pixels[np.isfinite(pixels)]
+        if finite.size == 0:
+            raise ValueError("DICOM pixel data contains no finite values")
+        low, high = np.percentile(finite, (0.5, 99.5))
+        if high <= low:
+            high = low + 1
+        pixels = np.clip((pixels - low) * (255.0 / (high - low)), 0, 255).astype(np.uint8)
+        if photometric == "MONOCHROME1":
+            pixels = 255 - pixels
+        image = Image.fromarray(pixels, mode="L")
+    else:
+        if pixels.ndim == 3 and pixels.shape[-1] not in (3, 4):
+            pixels = pixels[0]
+        pixels = pixels.astype(np.float32)
+        low, high = np.nanpercentile(pixels, (0.5, 99.5))
+        if high <= low:
+            high = low + 1
+        pixels = np.clip((pixels - low) * (255.0 / (high - low)), 0, 255).astype(np.uint8)
+        image = Image.fromarray(pixels)
+    image.thumbnail((1200, 1200))
+    output = BytesIO()
+    image.save(output, format="PNG", optimize=True)
+    return output.getvalue()
+
+
+@router.get(
+    "/api/performed-studies/{accession_number}/instances/{instance_uid}/preview",
+    tags=["performed-studies"],
+)
+async def performed_study_preview(accession_number: str, instance_uid: str) -> StreamingResponse:
+    """Return a PNG preview generated from the stored DICOM instance."""
+    if not _ACCESSION_PATTERN.fullmatch(accession_number) or not _UID_PATTERN.fullmatch(instance_uid):
+        raise HTTPException(status_code=404, detail="DICOM instance not found")
+    file_path = settings.dicom_storage_directory / accession_number / f"{instance_uid}.dcm"
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="DICOM instance not found")
+    try:
+        dataset = pydicom.dcmread(file_path)
+        if str(getattr(dataset, "AccessionNumber", "") or "") != accession_number:
+            raise HTTPException(status_code=404, detail="DICOM instance not found")
+        png = _dicom_preview(dataset)
+    except HTTPException:
+        raise
+    except Exception as error:
+        LOGGER.exception("Could not generate preview for %s", file_path)
+        raise HTTPException(
+            status_code=415,
+            detail="This DICOM image cannot be decoded by the installed pixel data handlers.",
+        ) from error
+    return StreamingResponse(BytesIO(png), media_type="image/png")
 
 
 @router.get("/health", tags=["system"])
