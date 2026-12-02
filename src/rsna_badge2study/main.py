@@ -1,18 +1,31 @@
 """FastAPI application entry point."""
 
+from contextlib import asynccontextmanager
 from pathlib import Path
+from collections.abc import AsyncIterator
 
 import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
+from rsna_badge2study.database import initialize_database
+
+_TEMPLATE_DIR = Path(__file__).parent / "templates"
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Initialize local persistence when the application starts."""
+    initialize_database()
+    yield
+
+
 app = FastAPI(
     title="RSNA Badge2Study",
     description="QR intake and DICOM workflow management.",
     version="0.1.0",
+    lifespan=lifespan,
 )
-
-_TEMPLATE_DIR = Path(__file__).parent / "templates"
 
 
 @app.get("/", include_in_schema=False)
