@@ -2,14 +2,17 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+import logging
 import uvicorn
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from rsna_badge2study.config import settings
 from rsna_badge2study.database import initialize_database, save_scanned_patient
+from rsna_badge2study.mwl_server import start_mwl_server
 from rsna_badge2study.qr_parser import parse_badge_qr
 
+LOGGER = logging.getLogger(__name__)
 _TEMPLATE_DIR = Path(__file__).parent / "templates"
 router = APIRouter(prefix=settings.app_base_path)
 
@@ -19,9 +22,14 @@ class ScanRequest(BaseModel):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Initialize local persistence when the application starts."""
+    """Initialize persistence and start/stop the DICOM MWL SCP."""
     initialize_database()
-    yield
+    mwl_server = start_mwl_server()
+    try:
+        yield
+    finally:
+        LOGGER.info("Stopping DICOM MWL SCP")
+        mwl_server.shutdown()
 
 app = FastAPI(
     title="RSNA Badge2Study",
