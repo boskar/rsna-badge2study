@@ -1,3 +1,6 @@
+# Local application data (SQLite database and received DICOM instances)
+data/
+
 # Python bytecode
 __pycache__/
 *.py[codz]
