@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -70,6 +70,7 @@
             color: #46536a;
             line-height: 1.5;
             overflow-wrap: anywhere;
+            white-space: pre-line;
         }
         #result[data-state="success"] { border-color: #a8d9bd; background: #f0faf4; color: #17633a; }
         #result[data-state="error"] { border-color: #efc0c0; background: #fff5f5; color: #9c2929; }
@@ -84,18 +85,18 @@
 <body>
 <main>
     <p class="eyebrow">RSNA Badge2Study</p>
-    <h1>Skaner kodów QR</h1>
-    <p class="intro">Zeskanuj kod z identyfikatorem badania, aby przygotować dane do listy roboczej.</p>
+    <h1>QR Code Scanner</h1>
+    <p class="intro">Scan the QR code on a badge to add the patient to the worklist.</p>
 
     <video id="video" autoplay playsinline muted></video>
 
     <div class="actions">
-        <button class="primary" id="startButton" type="button">Uruchom skaner</button>
-        <button class="secondary" id="stopButton" type="button" disabled>Zatrzymaj</button>
+        <button class="primary" id="startButton" type="button">Start scanner</button>
+        <button class="secondary" id="stopButton" type="button" disabled>Stop</button>
     </div>
 
-    <div id="result" role="status" aria-live="polite">Oczekiwanie na skanowanie...</div>
-    <p class="hint">Skanowanie wymaga zgody na użycie aparatu. W przeglądarce funkcja aparatu zwykle wymaga HTTPS lub adresu localhost.</p>
+    <div id="result" role="status" aria-live="polite">Waiting to scan...</div>
+    <p class="hint">Camera access is required. Your browser generally requires HTTPS or localhost to use the camera.</p>
 </main>
 
 <script>
@@ -116,11 +117,11 @@
 
     async function startScanner() {
         if (!("BarcodeDetector" in window)) {
-            showResult("Ta przeglądarka nie obsługuje BarcodeDetector. Spróbuj użyć aktualnego Chrome lub Edge.", "error");
+            showResult("This browser does not support BarcodeDetector. Please try the latest version of Chrome or Edge.", "error");
             return;
         }
         if (!navigator.mediaDevices?.getUserMedia) {
-            showResult("Brak dostępu do aparatu. Otwórz aplikację przez HTTPS lub localhost.", "error");
+            showResult("Camera access is unavailable. Open the app over HTTPS or localhost.", "error");
             return;
         }
 
@@ -136,11 +137,11 @@
             scanning = true;
             startButton.disabled = true;
             stopButton.disabled = false;
-            showResult("Szukam kodu QR...");
+            showResult("Looking for a QR code...");
             requestAnimationFrame(scan);
         } catch (error) {
             stopScanner();
-            showResult("Nie udało się uruchomić aparatu: " + error.message, "error");
+            showResult("Unable to start the camera: " + error.message, "error");
         }
     }
 
@@ -154,7 +155,7 @@
                 if (codes.length > 0) {
                     const value = codes[0].rawValue;
                     stopScanner();
-                    showResult("Odczytano kod QR. Przetwarzanie danych pacjenta...");
+                    showResult("QR code detected. Processing patient information...");
                     try {
                         const response = await fetch("./api/scan", {
                             method: "POST",
@@ -162,10 +163,10 @@
                             body: JSON.stringify({ payload: value })
                         });
                         const data = await response.json();
-                        if (!response.ok) throw new Error(data.detail || "Nie udało się przetworzyć kodu QR.");
-                        showResult("Zapisano pacjenta\\nPatientID: " + data.patient_id + "\\nPatientName (DICOM): " + data.patient_name, "success");
+                        if (!response.ok) throw new Error(data.detail || "Unable to process the QR code.");
+                        showResult("Patient saved\\nPatient ID: " + data.patient_id + "\\nPatient Name (DICOM): " + data.patient_name, "success");
                     } catch (error) {
-                        showResult("Błąd przetwarzania kodu QR: " + error.message, "error");
+                        showResult("QR processing error: " + error.message, "error");
                     }
                     return;
                 }
